@@ -4,44 +4,70 @@ name: Build TiDO x MissLock APK
 on:
   workflow_dispatch:
   push:
-    paths:
-      - 'TiDO_x_MissLock_Android_Project.zip'
+    branches:
+      - main
+
+permissions:
+  contents: read
 
 jobs:
   build:
+    name: Build Android APK
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
+      - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Setup Java
+      - name: Setup Java JDK
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Android
+      - name: Setup Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Install SDK
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
-
-      - name: Extract project
-        run: unzip -q TiDO_x_MissLock_Android_Project.zip
-
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.7'
-
-      - name: Build APK
+      - name: Install Android SDK
         run: |
-          cd tido_misslock_android
-          gradle assembleDebug
+          sdkmanager --install \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
+          yes | sdkmanager --licenses
+
+      - name: Extract Android Project
+        run: |
+          if [ -f "TiDO_x_MissLock_Android_Project.zip" ]; then
+            unzip -o "TiDO_x_MissLock_Android_Project.zip" -d android_project
+          fi
+
+      - name: Find Gradle Project
+        id: project
+        run: |
+          GRADLE_FILE=$(find . -type f -name gradlew \
+            -not -path "./.git/*" | head -n 1)
+
+          if [ -z "$GRADLE_FILE" ]; then
+            echo "ERROR: Cannot find gradlew."
+            echo "Your repository must contain an Android Gradle project."
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$GRADLE_FILE")
+          echo "dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
+
+      - name: Build Debug APK
+        working-directory: ${{ steps.project.outputs.dir }}
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: TiDO-x-MissLock-APK
-          path: tido_misslock_android/app/build/outputs/apk/debug/app-debug.apk
+          path: |
+            **/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
