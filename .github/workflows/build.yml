@@ -28,13 +28,14 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      # Runner GitHub đã có sẵn Android SDK -> dùng luôn, không cần action cài thêm
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android platform and build tools
         run: |
-          yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          SDKM=$(command -v sdkmanager || find "$ANDROID_HOME" -name sdkmanager -type f | head -n 1)
+          echo "sdkmanager: $SDKM"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v5
