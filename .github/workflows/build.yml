@@ -1,49 +1,53 @@
-
 name: Build TiDO x MissLock APK
 
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
-
-permissions:
-  contents: read
+    branches: [ main ]
 
 jobs:
   build:
     name: Build Android APK
     runs-on: ubuntu-latest
-
+    timeout-minutes: 30
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - name: Checkout source
+        uses: actions/checkout@v5
 
-      - name: Setup Java
-        uses: actions/setup-java@v4
+      # Repo đang chứa file .zip chưa giải nén -> giải nén ngay trong runner
+      - name: Unzip project
+        run: |
+          ZIP=$(ls *.zip | head -n 1)
+          echo "Found: $ZIP"
+          unzip -q "$ZIP" -d project
+          ls -R project | head -50
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
 
-      - name: Install Android SDK packages
+      - name: Install Android platform and build tools
         run: |
-          yes | sdkmanager --licenses || true
-          sdkmanager "platform-tools" \
-            "platforms;android-35" \
-            "build-tools;35.0.0"
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Grant permission
-        run: chmod +x ./gradlew
-
-      - name: Build APK
-        run: ./gradlew assembleDebug
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v5
         with:
-          name: TiDO-x-MissLock-APK
-          path: app/build/outputs/apk/debug/*.apk
+          gradle-version: '8.10.2'
+
+      - name: Build debug APK
+        working-directory: project/tido_misslock_android
+        run: gradle --no-daemon --stacktrace assembleDebug
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v5
+        with:
+          name: TiDO-x-MissLock-debug-apk
+          path: project/tido_misslock_android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
